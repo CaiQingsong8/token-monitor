@@ -119,20 +119,17 @@ def set_mimo_cookie():
 
 @app.route('/api/deepseek/cookie', methods=['POST'])
 def set_deepseek_cookie():
-    """设置deepseek Cookie"""
+    """设置deepseek API Key"""
     try:
         data = request.get_json()
-        cookie_string = data.get('cookie', '')
-        if not cookie_string:
-            return jsonify({'success': False, 'error': 'Cookie不能为空'}), 400
+        api_key = data.get('cookie', '') or data.get('api_key', '')
+        if not api_key:
+            return jsonify({'success': False, 'error': 'API Key不能为空'}), 400
 
-        success = deepseek_scraper.set_cookies(cookie_string)
-        if success:
-            return jsonify({'success': True, 'message': 'Cookie设置成功'})
-        else:
-            return jsonify({'success': False, 'error': 'Cookie设置失败'}), 400
+        deepseek_scraper.set_api_key(api_key)
+        return jsonify({'success': True, 'message': 'API Key设置成功'})
     except Exception as e:
-        logger.error(f"设置deepseek Cookie异常: {str(e)}")
+        logger.error(f"设置deepseek API Key异常: {str(e)}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
 @app.route('/api/mimo/login-status')
@@ -154,6 +151,75 @@ def check_deepseek_login():
     except Exception as e:
         logger.error(f"检查deepseek登录状态异常: {str(e)}")
         return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/api/cookie/status')
+def get_cookie_status():
+    """获取所有平台的Cookie状态"""
+    try:
+        mimo_status = mimo_scraper.check_cookie_valid()
+        deepseek_status = deepseek_scraper.check_cookie_valid()
+
+        return jsonify({
+            'success': True,
+            'data': {
+                'mimo': mimo_status,
+                'deepseek': deepseek_status
+            }
+        })
+    except Exception as e:
+        logger.error(f"获取Cookie状态异常: {str(e)}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/api/cookie/auto-update', methods=['POST'])
+def auto_update_cookie():
+    """接收自动更新的Cookie（来自用户脚本）"""
+    try:
+        data = request.get_json()
+        platform = data.get('platform', '')
+        cookie = data.get('cookie', '')
+
+        if not platform or not cookie:
+            return jsonify({'success': False, 'error': '缺少platform或cookie参数'}), 400
+
+        if platform == 'mimo':
+            success = mimo_scraper.set_cookies(cookie)
+            if success:
+                logger.info("自动更新mimo Cookie成功")
+                return jsonify({'success': True, 'message': 'Cookie更新成功'})
+            else:
+                return jsonify({'success': False, 'error': 'Cookie更新失败'}), 400
+        elif platform == 'deepseek':
+            deepseek_scraper.set_api_key(cookie)
+            logger.info("自动更新deepseek API Key成功")
+            return jsonify({'success': True, 'message': 'API Key更新成功'})
+        else:
+            return jsonify({'success': False, 'error': '不支持的平台'}), 400
+    except Exception as e:
+        logger.error(f"自动更新Cookie异常: {str(e)}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/api/deepseek/usage')
+def get_deepseek_usage():
+    """获取deepseek token使用情况"""
+    try:
+        start_time = request.args.get('start_time')
+        end_time = request.args.get('end_time')
+
+        logger.info(f"获取deepseek token使用情况: start={start_time}, end={end_time}")
+        result = deepseek_scraper.get_token_usage_history(start_time, end_time)
+
+        if result['success']:
+            return jsonify(result)
+        else:
+            logger.error(f"获取deepseek token使用情况失败: {result['error']}")
+            return jsonify(result), 400
+    except Exception as e:
+        logger.error(f"获取deepseek token使用情况异常: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': f'服务器错误: {str(e)}',
+            'data': None
+        }), 500
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5001))

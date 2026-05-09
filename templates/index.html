@@ -105,6 +105,23 @@
         数据每60秒自动刷新 | <span id="lastUpdate">--</span>
     </div>
 
+    <div class="sync-info" style="margin-top:20px;padding:15px;background:#e7f3ff;border-radius:8px;font-size:0.85rem;color:#0056b3;">
+        <strong>Cookie自动同步</strong>：安装 <a href="/userscript/token-monitor-sync.user.js" target="_blank" style="color:#0056b3;">Tampermonkey脚本</a> 后，访问mimo平台时自动同步Cookie。
+        <div style="margin-top:10px;padding:10px;background:#f8f9fa;border-radius:6px;display:flex;align-items:center;gap:8px;">
+            <span style="width:8px;height:8px;border-radius:50%;background:#6c757d;" id="mimoStatusDot"></span>
+            <span>mimo: <span id="mimoCookieStatus">检查中...</span></span>
+            <span style="margin-left:16px;width:8px;height:8px;border-radius:50%;background:#6c757d;" id="deepseekStatusDot"></span>
+            <span>deepseek: <span id="deepseekApiKeyStatus">检查中...</span></span>
+            <button style="padding:4px 10px;font-size:0.75rem;background:#667eea;color:white;border:none;border-radius:4px;cursor:pointer;" onclick="checkCookieStatus()">检查状态</button>
+            <span style="margin-left:10px;">最后同步: <span id="lastSyncTime">--</span></span>
+        </div>
+        <div style="margin-top:8px;padding:10px;background:#f8f9fa;border-radius:6px;display:flex;align-items:center;gap:8px;">
+            <span style="font-size:0.8rem;color:#666;">DeepSeek API Key:</span>
+            <input type="password" id="deepseekApiKeyInput" placeholder="输入API Key" style="flex:1;padding:4px 8px;border:1px solid #ddd;border-radius:4px;font-size:0.8rem;">
+            <button style="padding:4px 10px;font-size:0.75rem;background:#667eea;color:white;border:none;border-radius:4px;cursor:pointer;" onclick="setDeepseekApiKey()">设置</button>
+        </div>
+    </div>
+
     <script>
         const API = '';
 
@@ -164,6 +181,74 @@
 
         refreshAll();
         setInterval(refreshAll, 60000);
+
+        // Cookie状态检查
+        async function checkCookieStatus() {
+            try {
+                const res = await fetch(`${API}/api/cookie/status`);
+                const data = await res.json();
+                if (data.success) {
+                    updateCookieStatus(data.data);
+                }
+            } catch (e) {
+                console.error('检查Cookie状态失败:', e);
+            }
+        }
+
+        function updateCookieStatus(status) {
+            // mimo状态
+            const mimoDot = document.getElementById('mimoStatusDot');
+            const mimoText = document.getElementById('mimoCookieStatus');
+            if (status.mimo.valid) {
+                mimoDot.style.background = '#28a745';
+                mimoText.textContent = '有效';
+            } else {
+                mimoDot.style.background = '#dc3545';
+                mimoText.textContent = status.mimo.message || '无效';
+            }
+            // deepseek状态
+            const dsDot = document.getElementById('deepseekStatusDot');
+            const dsText = document.getElementById('deepseekApiKeyStatus');
+            if (status.deepseek.valid) {
+                dsDot.style.background = '#28a745';
+                dsText.textContent = '有效';
+            } else {
+                dsDot.style.background = '#dc3545';
+                dsText.textContent = status.deepseek.message || '未配置';
+            }
+        }
+
+        async function setDeepseekApiKey() {
+            const input = document.getElementById('deepseekApiKeyInput');
+            const apiKey = input.value.trim();
+            if (!apiKey) {
+                alert('请输入API Key');
+                return;
+            }
+            try {
+                const res = await fetch(`${API}/api/deepseek/cookie`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ api_key: apiKey })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    input.value = '';
+                    input.placeholder = '已设置 ✓';
+                    setTimeout(() => { input.placeholder = '输入API Key'; }, 2000);
+                    checkCookieStatus();
+                    refreshAll();
+                } else {
+                    alert('设置失败: ' + data.error);
+                }
+            } catch (e) {
+                alert('网络错误');
+            }
+        }
+
+        // 定期检查Cookie状态
+        checkCookieStatus();
+        setInterval(checkCookieStatus, 30000);
     </script>
 </body>
 </html>
