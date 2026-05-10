@@ -273,12 +273,13 @@
 
         function parseCurlCookie(curlCmd) {
             // 从 curl 命令中提取 -b 或 --cookie 后面的内容
-            const bMatch = curlCmd.match(/-b\s+['"]([^'"]+)['"]/);
+            // 使用非贪婪匹配处理引号内包含引号的情况
+            const bMatch = curlCmd.match(/-b\s+'([^']+)'/) || curlCmd.match(/-b\s+"([^"]+)"/);
             if (bMatch) return bMatch[1];
-            const cookieMatch = curlCmd.match(/--cookie\s+['"]([^'"]+)['"]/);
+            const cookieMatch = curlCmd.match(/--cookie\s+'([^']+)'/) || curlCmd.match(/--cookie\s+"([^"]+)"/);
             if (cookieMatch) return cookieMatch[1];
             // 如果没有 -b 参数，尝试提取 cookie: 后面的内容
-            const headerMatch = curlCmd.match(/-H\s+['"]cookie:\s*([^'"]+)['"]/i);
+            const headerMatch = curlCmd.match(/-H\s+'cookie:\s*([^']+)'/i) || curlCmd.match(/-H\s+"cookie:\s*([^"]+)"/i);
             if (headerMatch) return headerMatch[1];
             return null;
         }
