@@ -1,5 +1,6 @@
 # 敏感配置文件
 config/deepseek.json
+config/config.json
 cookies/
 
 # Python

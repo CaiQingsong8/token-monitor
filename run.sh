@@ -15,5 +15,5 @@ echo "📦 安装依赖..."
 pip3 install -r requirements.txt
 
 # 启动服务
-echo "✅ 启动服务在 http://localhost:5000"
+echo "✅ 启动服务在 http://localhost:5001"
 python3 app.py

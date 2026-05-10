@@ -244,3 +244,30 @@ class MimoScraper:
                 return {'logged_in': False, 'message': f'状态码: {response.status_code}'}
         except Exception as e:
             return {'logged_in': False, 'message': f'检查失败: {str(e)}'}
+
+    def check_cookie_valid(self):
+        """检查Cookie是否有效（用于自动同步）"""
+        try:
+            api_url = f'{self.base_url}/api/v1/tokenPlan/usage'
+            headers = {
+                'accept': '*/*',
+                'accept-language': 'zh',
+                'content-type': 'application/json',
+                'referer': self.usage_url,
+                'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36',
+                'x-timezone': 'Asia/Shanghai',
+            }
+            response = self.session.get(api_url, headers=headers, timeout=10)
+
+            if response.status_code == 200:
+                data = response.json()
+                if data.get('code') == 0 and data.get('data'):
+                    return {'valid': True, 'message': 'Cookie有效'}
+                else:
+                    return {'valid': False, 'message': 'Cookie无效或已过期'}
+            elif response.status_code in [401, 403]:
+                return {'valid': False, 'message': 'Cookie已过期'}
+            else:
+                return {'valid': False, 'message': f'请求失败: HTTP {response.status_code}'}
+        except Exception as e:
+            return {'valid': False, 'message': f'检查失败: {str(e)}'}

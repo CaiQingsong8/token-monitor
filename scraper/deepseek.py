@@ -128,3 +128,29 @@ class DeepSeekScraper:
                 'error': f'数据解析错误: {str(e)}',
                 'data': None
             }
+
+    def check_cookie_valid(self):
+        """检查API Key是否有效（用于自动同步）"""
+        try:
+            if not self.api_key:
+                return {'valid': False, 'message': '未配置API Key'}
+
+            headers = {
+                'accept': 'application/json',
+                'authorization': f'Bearer {self.api_key}',
+            }
+
+            response = self.session.get(self.balance_url, headers=headers, timeout=10)
+
+            if response.status_code == 200:
+                data = response.json()
+                if data.get('is_available'):
+                    return {'valid': True, 'message': 'API Key有效'}
+                else:
+                    return {'valid': False, 'message': 'API Key无效或余额不足'}
+            elif response.status_code == 401:
+                return {'valid': False, 'message': 'API Key无效'}
+            else:
+                return {'valid': False, 'message': f'请求失败: HTTP {response.status_code}'}
+        except Exception as e:
+            return {'valid': False, 'message': f'检查失败: {str(e)}'}
