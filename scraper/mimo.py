@@ -64,7 +64,15 @@ class MimoScraper:
                 item = item.strip()
                 if '=' in item:
                     name, value = item.split('=', 1)
-                    cookies.append({'name': name.strip(), 'value': value.strip()})
+                    name = name.strip()
+                    value = value.strip()
+                    # 移除引号
+                    if (value.startswith('"') and value.endswith('"')) or \
+                       (value.startswith("'") and value.endswith("'")):
+                        value = value[1:-1]
+                    # 只保留ASCII字符，移除特殊字符如 ✓
+                    value = value.encode('ascii', 'ignore').decode('ascii')
+                    cookies.append({'name': name, 'value': value})
             self._save_cookies(cookies)
             for cookie in cookies:
                 self.session.cookies.set(cookie['name'], cookie['value'])
