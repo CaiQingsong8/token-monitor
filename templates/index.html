@@ -105,20 +105,58 @@
         数据每60秒自动刷新 | <span id="lastUpdate">--</span>
     </div>
 
-    <div class="sync-info" style="margin-top:20px;padding:15px;background:#e7f3ff;border-radius:8px;font-size:0.85rem;color:#0056b3;">
-        <strong>Cookie自动同步</strong>：安装 <a href="/userscript/token-monitor-sync.user.js" target="_blank" style="color:#0056b3;">Tampermonkey脚本</a> 后，访问mimo平台时自动同步Cookie。
-        <div style="margin-top:10px;padding:10px;background:#f8f9fa;border-radius:6px;display:flex;align-items:center;gap:8px;">
-            <span style="width:8px;height:8px;border-radius:50%;background:#6c757d;" id="mimoStatusDot"></span>
-            <span>mimo: <span id="mimoCookieStatus">检查中...</span></span>
-            <span style="margin-left:16px;width:8px;height:8px;border-radius:50%;background:#6c757d;" id="deepseekStatusDot"></span>
-            <span>deepseek: <span id="deepseekApiKeyStatus">检查中...</span></span>
-            <button style="padding:4px 10px;font-size:0.75rem;background:#667eea;color:white;border:none;border-radius:4px;cursor:pointer;" onclick="checkCookieStatus()">检查状态</button>
-            <span style="margin-left:10px;">最后同步: <span id="lastSyncTime">--</span></span>
+    <div style="margin-top:20px;padding:15px;background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,0.1);font-size:0.85rem;">
+        <div style="display:flex;gap:20px;flex-wrap:wrap;">
+            <!-- mimo 配置 -->
+            <div style="flex:1;min-width:300px;">
+                <div style="font-weight:600;color:#333;margin-bottom:10px;display:flex;align-items:center;gap:8px;">
+                    <span style="width:8px;height:8px;border-radius:50%;background:#6c757d;" id="mimoStatusDot"></span>
+                    mimo Cookie 配置
+                    <span id="mimoCookieStatus" style="font-weight:normal;color:#666;font-size:0.8rem;">检查中...</span>
+                </div>
+                <div style="background:#f8f9fa;padding:12px;border-radius:8px;margin-bottom:10px;">
+                    <div style="color:#666;margin-bottom:8px;"><strong>获取步骤：</strong></div>
+                    <ol style="margin:0;padding-left:20px;color:#666;line-height:1.8;">
+                        <li>打开 <a href="https://platform.xiaomimimo.com/console/plan-manage" target="_blank" style="color:#667eea;">mimo 控制台</a> 并登录</li>
+                        <li>按 <code style="background:#e9ecef;padding:2px 6px;border-radius:3px;">F12</code> 打开开发者工具</li>
+                        <li>点击 <strong>Application</strong>（应用程序）标签</li>
+                        <li>左侧展开 <strong>Cookies</strong> → 选择 mimo 网站</li>
+                        <li>复制所有 Cookie，格式：<code style="background:#e9ecef;padding:2px 6px;border-radius:3px;">name1=value1; name2=value2</code></li>
+                    </ol>
+                </div>
+                <div style="display:flex;gap:8px;">
+                    <input type="text" id="mimoCookieInput" placeholder="粘贴 Cookie（name=value; name=value 格式）" style="flex:1;padding:8px 12px;border:1px solid #ddd;border-radius:6px;font-size:0.8rem;">
+                    <button style="padding:8px 16px;background:#667eea;color:white;border:none;border-radius:6px;cursor:pointer;font-size:0.8rem;" onclick="setMimoCookie()">设置</button>
+                </div>
+                <div id="mimoCookieMsg" style="margin-top:6px;font-size:0.75rem;display:none;"></div>
+            </div>
+
+            <!-- deepseek 配置 -->
+            <div style="flex:1;min-width:300px;">
+                <div style="font-weight:600;color:#333;margin-bottom:10px;display:flex;align-items:center;gap:8px;">
+                    <span style="width:8px;height:8px;border-radius:50%;background:#6c757d;" id="deepseekStatusDot"></span>
+                    deepseek API Key 配置
+                    <span id="deepseekApiKeyStatus" style="font-weight:normal;color:#666;font-size:0.8rem;">检查中...</span>
+                </div>
+                <div style="background:#f8f9fa;padding:12px;border-radius:8px;margin-bottom:10px;">
+                    <div style="color:#666;margin-bottom:8px;"><strong>获取步骤：</strong></div>
+                    <ol style="margin:0;padding-left:20px;color:#666;line-height:1.8;">
+                        <li>打开 <a href="https://platform.deepseek.com/api_keys" target="_blank" style="color:#f5576c;">deepseek API Keys</a> 页面</li>
+                        <li>登录或注册账号</li>
+                        <li>点击 "Create new secret key" 创建密钥</li>
+                        <li>复制生成的 API Key（以 <code style="background:#e9ecef;padding:2px 6px;border-radius:3px;">sk-</code> 开头）</li>
+                    </ol>
+                </div>
+                <div style="display:flex;gap:8px;">
+                    <input type="password" id="deepseekApiKeyInput" placeholder="输入 API Key（sk- 开头）" style="flex:1;padding:8px 12px;border:1px solid #ddd;border-radius:6px;font-size:0.8rem;">
+                    <button style="padding:8px 16px;background:#f5576c;color:white;border:none;border-radius:6px;cursor:pointer;font-size:0.8rem;" onclick="setDeepseekApiKey()">设置</button>
+                </div>
+                <div id="deepseekApiKeyMsg" style="margin-top:6px;font-size:0.75rem;display:none;"></div>
+            </div>
         </div>
-        <div style="margin-top:8px;padding:10px;background:#f8f9fa;border-radius:6px;display:flex;align-items:center;gap:8px;">
-            <span style="font-size:0.8rem;color:#666;">DeepSeek API Key:</span>
-            <input type="password" id="deepseekApiKeyInput" placeholder="输入API Key" style="flex:1;padding:4px 8px;border:1px solid #ddd;border-radius:4px;font-size:0.8rem;">
-            <button style="padding:4px 10px;font-size:0.75rem;background:#667eea;color:white;border:none;border-radius:4px;cursor:pointer;" onclick="setDeepseekApiKey()">设置</button>
+        <div style="margin-top:12px;text-align:center;">
+            <button style="padding:6px 16px;background:#28a745;color:white;border:none;border-radius:6px;cursor:pointer;font-size:0.8rem;" onclick="checkCookieStatus()">刷新状态</button>
+            <span style="margin-left:12px;color:#999;font-size:0.8rem;">最后更新: <span id="lastSyncTime">--</span></span>
         </div>
     </div>
 
@@ -201,20 +239,63 @@
             const mimoText = document.getElementById('mimoCookieStatus');
             if (status.mimo.valid) {
                 mimoDot.style.background = '#28a745';
-                mimoText.textContent = '有效';
+                mimoText.textContent = '✓ 有效';
+                mimoText.style.color = '#28a745';
             } else {
                 mimoDot.style.background = '#dc3545';
-                mimoText.textContent = status.mimo.message || '无效';
+                mimoText.textContent = '✗ ' + (status.mimo.message || '无效');
+                mimoText.style.color = '#dc3545';
             }
             // deepseek状态
             const dsDot = document.getElementById('deepseekStatusDot');
             const dsText = document.getElementById('deepseekApiKeyStatus');
             if (status.deepseek.valid) {
                 dsDot.style.background = '#28a745';
-                dsText.textContent = '有效';
+                dsText.textContent = '✓ 有效';
+                dsText.style.color = '#28a745';
             } else {
                 dsDot.style.background = '#dc3545';
-                dsText.textContent = status.deepseek.message || '未配置';
+                dsText.textContent = '✗ ' + (status.deepseek.message || '未配置');
+                dsText.style.color = '#dc3545';
+            }
+            document.getElementById('lastSyncTime').textContent = new Date().toLocaleTimeString('zh-CN');
+        }
+
+        function showMsg(elementId, msg, type) {
+            const el = document.getElementById(elementId);
+            el.style.display = 'block';
+            el.textContent = msg;
+            el.style.color = type === 'success' ? '#28a745' : type === 'error' ? '#dc3545' : '#666';
+            setTimeout(() => { el.style.display = 'none'; }, 5000);
+        }
+
+        async function setMimoCookie() {
+            const input = document.getElementById('mimoCookieInput');
+            const cookie = input.value.trim();
+            if (!cookie) {
+                showMsg('mimoCookieMsg', '请输入Cookie', 'error');
+                return;
+            }
+            if (!cookie.includes('=')) {
+                showMsg('mimoCookieMsg', 'Cookie格式不正确，应为 name=value; name=value', 'error');
+                return;
+            }
+            try {
+                const res = await fetch(`${API}/api/mimo/cookie`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ cookie: cookie })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showMsg('mimoCookieMsg', 'Cookie设置成功，正在验证...', 'success');
+                    input.value = '';
+                    setTimeout(() => { checkCookieStatus(); refreshAll(); }, 500);
+                } else {
+                    showMsg('mimoCookieMsg', '设置失败: ' + data.error, 'error');
+                }
+            } catch (e) {
+                showMsg('mimoCookieMsg', '网络错误', 'error');
             }
         }
 
@@ -222,7 +303,7 @@
             const input = document.getElementById('deepseekApiKeyInput');
             const apiKey = input.value.trim();
             if (!apiKey) {
-                alert('请输入API Key');
+                showMsg('deepseekApiKeyMsg', '请输入API Key', 'error');
                 return;
             }
             try {
@@ -233,16 +314,14 @@
                 });
                 const data = await res.json();
                 if (data.success) {
+                    showMsg('deepseekApiKeyMsg', 'API Key设置成功，正在验证...', 'success');
                     input.value = '';
-                    input.placeholder = '已设置 ✓';
-                    setTimeout(() => { input.placeholder = '输入API Key'; }, 2000);
-                    checkCookieStatus();
-                    refreshAll();
+                    setTimeout(() => { checkCookieStatus(); refreshAll(); }, 500);
                 } else {
-                    alert('设置失败: ' + data.error);
+                    showMsg('deepseekApiKeyMsg', '设置失败: ' + data.error, 'error');
                 }
             } catch (e) {
-                alert('网络错误');
+                showMsg('deepseekApiKeyMsg', '网络错误', 'error');
             }
         }
 
