@@ -222,6 +222,6 @@ def get_deepseek_usage():
         }), 500
 
 if __name__ == '__main__':
-    port = int(os.environ.get('PORT', 5100))
+    port = int(os.environ.get('PORT', 5001))
     logger.info(f"启动Token Monitor服务，端口: {port}")
     app.run(host='0.0.0.0', port=port, debug=True)
