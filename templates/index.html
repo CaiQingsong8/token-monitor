@@ -121,13 +121,13 @@
                         <li>按 <code style="background:#e9ecef;padding:2px 6px;border-radius:3px;">F12</code> 打开 Chrome 开发者工具</li>
                         <li>点击 <strong>Network</strong>（网络）标签</li>
                         <li>在筛选框输入 <code style="background:#e9ecef;padding:2px 6px;border-radius:3px;">usage</code> 过滤请求</li>
-                        <li>刷新页面，点击出现的 <code style="background:#e9ecef;padding:2px 6px;border-radius:3px;">usage</code> 请求</li>
-                        <li>在右侧 <strong>Headers</strong> 标签下，找到 <strong>Request Headers</strong> 中的 <code style="background:#e9ecef;padding:2px 6px;border-radius:3px;">cookie:</code></li>
-                        <li>复制 <code style="background:#e9ecef;padding:2px 6px;border-radius:3px;">cookie:</code> 后面的全部内容</li>
+                        <li>刷新页面，右键点击 <code style="background:#e9ecef;padding:2px 6px;border-radius:3px;">usage</code> 请求</li>
+                        <li>选择 <strong>Copy</strong> → <strong>Copy as curl</strong></li>
+                        <li>粘贴整条命令到下方输入框</li>
                     </ol>
                 </div>
                 <div style="display:flex;gap:8px;">
-                    <input type="text" id="mimoCookieInput" placeholder="粘贴 Cookie（name=value; name=value 格式）" style="flex:1;padding:8px 12px;border:1px solid #ddd;border-radius:6px;font-size:0.8rem;">
+                    <input type="text" id="mimoCookieInput" placeholder="粘贴 Copy as curl 的命令" style="flex:1;padding:8px 12px;border:1px solid #ddd;border-radius:6px;font-size:0.8rem;">
                     <button style="padding:8px 16px;background:#667eea;color:white;border:none;border-radius:6px;cursor:pointer;font-size:0.8rem;" onclick="setMimoCookie()">设置</button>
                 </div>
                 <div id="mimoCookieMsg" style="margin-top:6px;font-size:0.75rem;display:none;"></div>
@@ -271,15 +271,37 @@
             setTimeout(() => { el.style.display = 'none'; }, 5000);
         }
 
+        function parseCurlCookie(curlCmd) {
+            // 从 curl 命令中提取 -b 或 --cookie 后面的内容
+            const bMatch = curlCmd.match(/-b\s+['"]([^'"]+)['"]/);
+            if (bMatch) return bMatch[1];
+            const cookieMatch = curlCmd.match(/--cookie\s+['"]([^'"]+)['"]/);
+            if (cookieMatch) return cookieMatch[1];
+            // 如果没有 -b 参数，尝试提取 cookie: 后面的内容
+            const headerMatch = curlCmd.match(/-H\s+['"]cookie:\s*([^'"]+)['"]/i);
+            if (headerMatch) return headerMatch[1];
+            return null;
+        }
+
         async function setMimoCookie() {
             const input = document.getElementById('mimoCookieInput');
-            const cookie = input.value.trim();
+            let cookie = input.value.trim();
             if (!cookie) {
-                showMsg('mimoCookieMsg', '请输入Cookie', 'error');
+                showMsg('mimoCookieMsg', '请输入 Cookie 或 curl 命令', 'error');
                 return;
             }
+            // 检测是否为 curl 命令
+            if (cookie.startsWith('curl ')) {
+                const parsed = parseCurlCookie(cookie);
+                if (parsed) {
+                    cookie = parsed;
+                } else {
+                    showMsg('mimoCookieMsg', '无法从 curl 命令中解析 Cookie', 'error');
+                    return;
+                }
+            }
             if (!cookie.includes('=')) {
-                showMsg('mimoCookieMsg', 'Cookie格式不正确，应为 name=value; name=value', 'error');
+                showMsg('mimoCookieMsg', 'Cookie 格式不正确', 'error');
                 return;
             }
             try {
@@ -290,7 +312,7 @@
                 });
                 const data = await res.json();
                 if (data.success) {
-                    showMsg('mimoCookieMsg', 'Cookie设置成功，正在验证...', 'success');
+                    showMsg('mimoCookieMsg', 'Cookie 设置成功，正在验证...', 'success');
                     input.value = '';
                     setTimeout(() => { checkCookieStatus(); refreshAll(); }, 500);
                 } else {
