@@ -101,18 +101,30 @@ def refresh_all():
 
 @app.route('/api/mimo/cookie', methods=['POST'])
 def set_mimo_cookie():
-    """设置mimo Cookie"""
+    """设置mimo API Key"""
+    try:
+        data = request.get_json()
+        api_key = data.get('api_key', '') or data.get('cookie', '')
+        if not api_key:
+            return jsonify({'success': False, 'error': 'API Key不能为空'}), 400
+
+        mimo_scraper.set_api_key(api_key)
+        return jsonify({'success': True, 'message': 'API Key设置成功'})
+    except Exception as e:
+        logger.error(f"设置mimo API Key异常: {str(e)}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/api/mimo/browser-cookie', methods=['POST'])
+def set_mimo_browser_cookie():
+    """设置mimo浏览器Cookie（用于爬取用量数据）"""
     try:
         data = request.get_json()
         cookie_string = data.get('cookie', '')
         if not cookie_string:
             return jsonify({'success': False, 'error': 'Cookie不能为空'}), 400
 
-        success = mimo_scraper.set_cookies(cookie_string)
-        if success:
-            return jsonify({'success': True, 'message': 'Cookie设置成功'})
-        else:
-            return jsonify({'success': False, 'error': 'Cookie设置失败'}), 400
+        mimo_scraper.set_cookies(cookie_string)
+        return jsonify({'success': True, 'message': 'Cookie设置成功'})
     except Exception as e:
         logger.error(f"设置mimo Cookie异常: {str(e)}")
         return jsonify({'success': False, 'error': str(e)}), 500
@@ -222,6 +234,6 @@ def get_deepseek_usage():
         }), 500
 
 if __name__ == '__main__':
-    port = int(os.environ.get('PORT', 5001))
+    port = int(os.environ.get('PORT', 5002))
     logger.info(f"启动Token Monitor服务，端口: {port}")
     app.run(host='0.0.0.0', port=port, debug=True)

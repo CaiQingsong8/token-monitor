@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Token Dashboard</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --bg2: #1a1d27;
+    --bg3: #22263a;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.13);
+    --text: #e8eaf0;
+    --muted: #7c8196;
+    --ds-color: #4d9ef7;
+    --mimo-color: #ff7e2a;
+    --success: #34d399;
+    --danger: #f87171;
+    --warn: #fbbf24;
+    font-family: 'SF Pro Display', 'PingFang SC', 'Helvetica Neue', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  .header {
+    border-bottom: 1px solid var(--border);
+    padding: 0 32px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--bg);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .header-logo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.2px;
+  }
+  .logo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ds-color); }
+  .logo-dot2 { background: var(--mimo-color); }
+  .header-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+  .last-update { font-size: 12px; color: var(--muted); }
+  .btn-refresh {
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    color: var(--text);
+    padding: 6px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: background .15s;
+  }
+  .btn-refresh:hover { background: var(--border2); }
+  .btn-refresh:disabled { opacity: .5; cursor: default; }
+
+  .main { max-width: 960px; margin: 0 auto; padding: 32px 24px; }
+
+  /* Config section */
+  .config-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    margin-bottom: 24px;
+  }
+  .config-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-bottom: 16px;
+  }
+  .config-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 640px) { .config-grid { grid-template-columns: 1fr; } }
+  .config-row label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 6px; }
+  .config-row .input-wrap { display: flex; gap: 8px; }
+  .config-row input {
+    flex: 1;
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    color: var(--text);
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    outline: none;
+    transition: border-color .15s;
+  }
+  .config-row input:focus { border-color: var(--ds-color); }
+  .btn-save {
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    color: var(--text);
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all .15s;
+  }
+  .btn-save:hover { background: var(--border2); }
+  .save-ok { font-size: 12px; color: var(--success); margin-top: 4px; display: none; }
+
+  /* Platform cards */
+  .platform-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+  @media (max-width: 640px) { .platform-row { grid-template-columns: 1fr; } }
+
+  .platform-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    transition: border-color .2s;
+  }
+  .platform-card.ds { border-top: 2px solid var(--ds-color); }
+  .platform-card.mimo { border-top: 2px solid var(--mimo-color); }
+
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+  }
+  .card-title { display: flex; align-items: center; gap: 8px; }
+  .card-icon {
+    width: 32px; height: 32px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 700;
+  }
+  .card-icon.ds { background: rgba(77,158,247,.15); color: var(--ds-color); }
+  .card-icon.mimo { background: rgba(255,126,42,.15); color: var(--mimo-color); }
+  .card-name { font-size: 15px; font-weight: 600; }
+  .card-sub { font-size: 11px; color: var(--muted); }
+
+  .status-badge {
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 20px;
+    font-weight: 500;
+  }
+  .s-ok { background: rgba(52,211,153,.12); color: var(--success); }
+  .s-err { background: rgba(248,113,113,.12); color: var(--danger); }
+  .s-idle { background: var(--bg3); color: var(--muted); }
+  .s-loading { background: rgba(251,191,36,.1); color: var(--warn); }
+
+  /* Metrics */
+  .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .metric {
+    background: var(--bg3);
+    border-radius: 10px;
+    padding: 12px;
+    text-align: center;
+  }
+  .metric-label { font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+  .metric-value { font-size: 20px; font-weight: 600; color: var(--text); line-height: 1; }
+  .metric-unit { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .metric-value.big { font-size: 26px; }
+  .metric-value.ds { color: var(--ds-color); }
+  .metric-value.mimo { color: var(--mimo-color); }
+
+  .card-divider { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
+
+  .card-footer { display: flex; align-items: center; justify-content: space-between; }
+  .card-footer-note { font-size: 11px; color: var(--muted); }
+  .card-link {
+    font-size: 12px;
+    color: var(--muted);
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    transition: color .15s;
+  }
+  .card-link:hover { color: var(--text); }
+
+  /* Empty / error state */
+  .card-empty {
+    text-align: center;
+    padding: 24px 0;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .card-empty .icon { font-size: 28px; margin-bottom: 8px; opacity: .4; }
+  .error-state { color: var(--danger); font-size: 13px; background: rgba(248,113,113,.08); border-radius: 8px; padding: 10px 14px; }
+
+  /* Notice bar */
+  .notice {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 18px;
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+  .notice a { color: var(--ds-color); text-decoration: none; }
+  .notice a.mimo-link { color: var(--mimo-color); }
+
+  /* Quick links */
+  .quick-links { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+  .quick-link {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    text-decoration: none;
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: all .15s;
+  }
+  .quick-link:hover { border-color: var(--border2); color: var(--text); }
+
+  /* Spinner */
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spin { display: inline-block; animation: spin .7s linear infinite; }
+
+  /* Token plan badge */
+  .plan-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 20px;
+    background: rgba(255,126,42,.12);
+    color: var(--mimo-color);
+    margin-left: 6px;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-logo">
+    <div class="logo-dot"></div>
+    <div class="logo-dot logo-dot2"></div>
+    AI Token Dashboard
+  </div>
+  <div class="header-right">
+    <span class="last-update" id="last-update"></span>
+    <button class="btn-refresh" id="btn-refresh" onclick="refreshAll()">
+      <span id="refresh-icon">↻</span> 刷新
+    </button>
+  </div>
+</div>
+
+<div class="main">
+
+  <!-- Config -->
+  <div class="config-card">
+    <div class="config-title">🔑 API Key 配置（一次配置，永久生效）</div>
+    <div class="config-grid">
+      <div class="config-row">
+        <label>DeepSeek API Key</label>
+        <div class="input-wrap">
+          <input type="password" id="ds-key" placeholder="sk-..." autocomplete="off" />
+          <button class="btn-save" onclick="saveKey('ds')">保存</button>
+        </div>
+        <div class="save-ok" id="ds-ok">✓ 已保存</div>
+      </div>
+      <div class="config-row">
+        <label>MiMo API Key</label>
+        <div class="input-wrap">
+          <input type="password" id="mimo-key" placeholder="sk- 或 tp-..." autocomplete="off" />
+          <button class="btn-save" onclick="saveKey('mimo')">保存</button>
+        </div>
+        <div class="save-ok" id="mimo-ok">✓ 已保存</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Platform cards -->
+  <div class="platform-row">
+    <!-- DeepSeek -->
+    <div class="platform-card ds">
+      <div class="card-header">
+        <div class="card-title">
+          <div class="card-icon ds">DS</div>
+          <div>
+            <div class="card-name">DeepSeek</div>
+            <div class="card-sub">api.deepseek.com</div>
+          </div>
+        </div>
+        <span class="status-badge s-idle" id="ds-status">未加载</span>
+      </div>
+      <div id="ds-body">
+        <div class="card-empty">
+          <div class="icon">○</div>
+          配置 API Key 后自动加载
+        </div>
+      </div>
+    </div>
+
+    <!-- MiMo -->
+    <div class="platform-card mimo">
+      <div class="card-header">
+        <div class="card-title">
+          <div class="card-icon mimo">MI</div>
+          <div>
+            <div class="card-name">Xiaomi MiMo</div>
+            <div class="card-sub">platform.xiaomimimo.com</div>
+          </div>
+        </div>
+        <span class="status-badge s-idle" id="mimo-status">未加载</span>
+      </div>
+      <div id="mimo-body">
+        <div class="card-empty">
+          <div class="icon">○</div>
+          配置 API Key 后自动加载
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notice -->
+  <div class="notice">
+    ⚠️ <strong>说明：</strong>DeepSeek 和 MiMo 目前均<strong>未提供每日 token 明细 / 缓存命中率的公开 API</strong>，本工具展示账户余额数据。详细用量请前往官方控制台查看。
+    <div class="quick-links">
+      <a class="quick-link" href="https://platform.deepseek.com/usage" target="_blank">↗ DeepSeek 用量明细</a>
+      <a class="quick-link" href="https://platform.deepseek.com/api_keys" target="_blank">↗ DeepSeek API Keys</a>
+      <a class="quick-link" href="https://platform.xiaomimimo.com/console/plan-manage" target="_blank">↗ MiMo 套餐管理</a>
+      <a class="quick-link" href="https://platform.xiaomimimo.com/console/api-key" target="_blank">↗ MiMo API Keys</a>
+    </div>
+  </div>
+
+</div>
+
+<script>
+async function fetchJSON(url, opts={}) {
+  const r = await fetch(url, opts);
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  return data;
+}
+
+function setStatus(id, text, cls) {
+  const el = document.getElementById(id);
+  el.textContent = text;
+  el.className = 'status-badge ' + cls;
+}
+
+async function loadConfig() {
+  try {
+    const cfg = await fetchJSON('/api/config');
+    if (cfg.has_deepseek) document.getElementById('ds-key').placeholder = cfg.deepseek_key_hint + '（已配置）';
+    if (cfg.has_mimo) document.getElementById('mimo-key').placeholder = cfg.mimo_key_hint + '（已配置）';
+    return cfg;
+  } catch(e) { return {}; }
+}
+
+async function saveKey(platform) {
+  const field = platform === 'ds' ? 'ds-key' : 'mimo-key';
+  const val = document.getElementById(field).value.trim();
+  if (!val) return;
+  const body = {};
+  body[platform === 'ds' ? 'deepseek_key' : 'mimo_key'] = val;
+  await fetchJSON('/api/config', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body)
+  });
+  document.getElementById(field).value = '';
+  document.getElementById(field).placeholder = val.slice(0, 8) + '...（已保存）';
+  const ok = document.getElementById(platform + '-ok');
+  ok.style.display = 'block';
+  setTimeout(() => ok.style.display = 'none', 2500);
+  if (platform === 'ds') loadDeepSeek();
+  else loadMiMo();
+}
+
+function renderDS(d) {
+  const sym = d.currency === 'CNY' ? '¥' : '$';
+  document.getElementById('ds-body').innerHTML = `
+    <div class="metrics">
+      <div class="metric">
+        <div class="metric-label">总余额</div>
+        <div class="metric-value ds big">${sym}${d.total_balance.toFixed(2)}</div>
+        <div class="metric-unit">${d.currency}</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">充值余额</div>
+        <div class="metric-value">${sym}${d.topped_up_balance.toFixed(2)}</div>
+        <div class="metric-unit">实充</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">赠送余额</div>
+        <div class="metric-value">${sym}${d.granted_balance.toFixed(2)}</div>
+        <div class="metric-unit">官方赠送</div>
+      </div>
+    </div>
+    <hr class="card-divider">
+    <div class="card-footer">
+      <div class="card-footer-note">账户 ${d.is_available ? '✓ 正常可用' : '✗ 不可用'} · ${d.last_updated}</div>
+      <a class="card-link" href="https://platform.deepseek.com/usage" target="_blank">用量明细 ↗</a>
+    </div>`;
+}
+
+function renderMiMo(d) {
+  // Token Plan Key：官方不提供余额 API，展示验证成功 + 跳转控制台
+  if (d.key_type === 'token_plan') {
+    document.getElementById('mimo-body').innerHTML = `
+      <div style="background:rgba(255,126,42,.08);border:1px solid rgba(255,126,42,.2);border-radius:10px;padding:14px 16px;margin-bottom:14px">
+        <div style="font-size:13px;font-weight:600;color:var(--mimo-color);margin-bottom:4px">✓ Token Plan Key 有效</div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.6">
+          Token Plan 套餐余额（剩余 Tokens / 进度条）由小米官方控制台管理，<br>
+          暂未开放 API 查询接口，需前往控制台查看。
+        </div>
+      </div>
+      <a class="card-link" href="https://platform.xiaomimimo.com/console/plan-manage" target="_blank"
+         style="font-size:13px;display:inline-flex;align-items:center;gap:6px;padding:8px 16px;background:var(--bg3);border-radius:8px;border:1px solid var(--border2);color:var(--text);text-decoration:none">
+        查看套餐使用进度 ↗
+      </a>
+      <hr class="card-divider">
+      <div class="card-footer">
+        <div class="card-footer-note">Key 验证通过 · ${d.last_updated}</div>
+        <a class="card-link" href="https://platform.xiaomimimo.com/console/plan-manage" target="_blank">控制台 ↗</a>
+      </div>`;
+    return;
+  }
+  // 普通账户 Key：显示余额数据
+  const hasTokens = d.remaining_tokens !== null && d.remaining_tokens !== undefined;
+  const tokenBlock = hasTokens ? `
+    <div class="metric">
+      <div class="metric-label">剩余 Tokens</div>
+      <div class="metric-value mimo">${Number(d.remaining_tokens).toLocaleString()}</div>
+      <div class="metric-unit">tokens</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">已用 Tokens</div>
+      <div class="metric-value">${Number(d.used_tokens || 0).toLocaleString()}</div>
+      <div class="metric-unit">tokens</div>
+    </div>` : `
+    <div class="metric">
+      <div class="metric-label">账户余额</div>
+      <div class="metric-value mimo big">¥${Number(d.total_balance).toFixed(2)}</div>
+      <div class="metric-unit">CNY</div>
+    </div>`;
+  const planStr = d.plan ? `<span class="plan-badge">📦 ${d.plan}</span>` : '';
+  const expireStr = d.expire_at ? `<span style="font-size:11px;color:var(--muted)">到期: ${d.expire_at}</span>` : '';
+  document.getElementById('mimo-body').innerHTML = `
+    <div class="metrics" style="grid-template-columns:${hasTokens ? 'repeat(3,1fr)' : 'repeat(2,1fr)'}">
+      ${tokenBlock}
+      <div class="metric">
+        <div class="metric-label">套餐</div>
+        <div style="margin-top:6px">${planStr || '<span style="color:var(--muted);font-size:13px">—</span>'}</div>
+        <div class="metric-unit" style="margin-top:4px">${expireStr}</div>
+      </div>
+    </div>
+    <hr class="card-divider">
+    <div class="card-footer">
+      <div class="card-footer-note">更新于 ${d.last_updated}</div>
+      <a class="card-link" href="https://platform.xiaomimimo.com/console/plan-manage" target="_blank">控制台 ↗</a>
+    </div>`;
+}
+
+async function loadDeepSeek() {
+  setStatus('ds-status', '加载中...', 's-loading');
+  document.getElementById('ds-body').innerHTML = `<div class="card-empty"><div class="spin" style="font-size:22px">↻</div></div>`;
+  try {
+    const d = await fetchJSON('/api/deepseek/balance');
+    renderDS(d);
+    setStatus('ds-status', '正常', 's-ok');
+  } catch(e) {
+    document.getElementById('ds-body').innerHTML = `<div class="error-state">⚠ ${e.message}</div>`;
+    setStatus('ds-status', '错误', 's-err');
+  }
+}
+
+async function loadMiMo() {
+  setStatus('mimo-status', '加载中...', 's-loading');
+  document.getElementById('mimo-body').innerHTML = `<div class="card-empty"><div class="spin" style="font-size:22px">↻</div></div>`;
+  try {
+    const d = await fetchJSON('/api/mimo/balance');
+    if (d.error && d.console_url) {
+      document.getElementById('mimo-body').innerHTML = `
+        <div class="error-state" style="margin-bottom:12px">⚠ ${d.error}</div>
+        <a class="card-link" href="${d.console_url}" target="_blank" style="font-size:13px">前往控制台查看 ↗</a>`;
+      setStatus('mimo-status', 'API 未开放', 's-idle');
+    } else {
+      renderMiMo(d);
+      setStatus('mimo-status', '正常', 's-ok');
+    }
+  } catch(e) {
+    document.getElementById('mimo-body').innerHTML = `
+      <div class="error-state">⚠ ${e.message}</div>
+      <div style="margin-top:10px"><a class="card-link" href="https://platform.xiaomimimo.com/console/plan-manage" target="_blank" style="font-size:13px">前往控制台查看 ↗</a></div>`;
+    setStatus('mimo-status', '错误', 's-err');
+  }
+}
+
+async function refreshAll() {
+  const btn = document.getElementById('btn-refresh');
+  const icon = document.getElementById('refresh-icon');
+  btn.disabled = true;
+  icon.className = 'spin';
+  await Promise.all([loadDeepSeek(), loadMiMo()]);
+  btn.disabled = false;
+  icon.className = '';
+  document.getElementById('last-update').textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN');
+}
+
+// 启动
+(async () => {
+  const cfg = await loadConfig();
+  if (cfg.has_deepseek || cfg.has_mimo) {
+    await refreshAll();
+  }
+})();
+</script>
+</body>
+</html>
