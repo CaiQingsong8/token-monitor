@@ -1,239 +1,182 @@
-from flask import Flask, jsonify, render_template, request
-from flask_cors import CORS
-import os
-import json
-import logging
-from scraper import MimoScraper
-from scraper.deepseek import DeepSeekScraper
+#!/usr/bin/env python3
+"""
+AI Token Dashboard - 本地代理服务
+解决浏览器直接调用第三方 API 的 CORS 限制
+运行: python app.py
+访问: http://localhost:5678
+"""
 
-# 配置日志
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+import json
+import os
+import requests
+from datetime import datetime
+from flask import Flask, jsonify, render_template, request
 
 app = Flask(__name__)
-CORS(app)
+CONFIG_FILE = os.path.join(os.path.dirname(__file__), 'config.json')
 
-# 初始化爬虫
-mimo_scraper = MimoScraper()
-deepseek_scraper = DeepSeekScraper()
+
+def load_config():
+    if os.path.exists(CONFIG_FILE):
+        with open(CONFIG_FILE, 'r') as f:
+            return json.load(f)
+    return {'deepseek_key': '', 'mimo_key': ''}
+
+
+def save_config(cfg):
+    with open(CONFIG_FILE, 'w') as f:
+        json.dump(cfg, f, indent=2)
+
 
 @app.route('/')
 def index():
     return render_template('index.html')
 
-@app.route('/api/health')
-def health():
-    return jsonify({'status': 'ok', 'message': 'Token Monitor is running'})
 
-@app.route('/api/mimo/token')
-def get_mimo_token():
-    """获取mimo平台token消耗数据"""
+@app.route('/api/config', methods=['GET'])
+def get_config():
+    cfg = load_config()
+    return jsonify({
+        'has_deepseek': bool(cfg.get('deepseek_key')),
+        'has_mimo': bool(cfg.get('mimo_key')),
+        # 只返回脱敏前缀，不暴露完整 key
+        'deepseek_key_hint': cfg['deepseek_key'][:8] + '...' if cfg.get('deepseek_key') else '',
+        'mimo_key_hint': cfg['mimo_key'][:8] + '...' if cfg.get('mimo_key') else '',
+    })
+
+
+@app.route('/api/config', methods=['POST'])
+def set_config():
+    data = request.json
+    cfg = load_config()
+    if 'deepseek_key' in data and data['deepseek_key'].strip():
+        cfg['deepseek_key'] = data['deepseek_key'].strip()
+    if 'mimo_key' in data and data['mimo_key'].strip():
+        cfg['mimo_key'] = data['mimo_key'].strip()
+    save_config(cfg)
+    return jsonify({'ok': True})
+
+
+@app.route('/api/deepseek/balance')
+def deepseek_balance():
+    cfg = load_config()
+    key = cfg.get('deepseek_key', '')
+    if not key:
+        return jsonify({'error': '未配置 DeepSeek API Key'}), 400
     try:
-        logger.info("获取mimo token消耗数据")
-        result = mimo_scraper.get_token_usage()
-        if result['success']:
-            return jsonify(result)
-        else:
-            logger.error(f"获取mimo token失败: {result['error']}")
-            return jsonify(result), 400
-    except Exception as e:
-        logger.error(f"获取mimo token异常: {str(e)}")
+        resp = requests.get(
+            'https://api.deepseek.com/user/balance',
+            headers={'Authorization': f'Bearer {key}', 'Accept': 'application/json'},
+            timeout=15
+        )
+        if resp.status_code == 401:
+            return jsonify({'error': 'API Key 无效或已过期'}), 401
+        resp.raise_for_status()
+        data = resp.json()
+        balance_infos = data.get('balance_infos', [])
+        bi = balance_infos[0] if balance_infos else {}
         return jsonify({
-            'success': False,
-            'error': f'服务器错误: {str(e)}',
-            'data': None
-        }), 500
-
-@app.route('/api/deepseek/token')
-def get_deepseek_token():
-    """获取deepseek平台token消耗数据"""
-    try:
-        logger.info("获取deepseek token消耗数据")
-        result = deepseek_scraper.get_token_usage()
-        if result['success']:
-            return jsonify(result)
-        else:
-            logger.error(f"获取deepseek token失败: {result['error']}")
-            return jsonify(result), 400
-    except Exception as e:
-        logger.error(f"获取deepseek token异常: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': f'服务器错误: {str(e)}',
-            'data': None
-        }), 500
-
-@app.route('/api/refresh')
-def refresh_all():
-    """手动刷新所有平台数据"""
-    try:
-        logger.info("手动刷新所有平台数据")
-        results = {
-            'mimo': mimo_scraper.get_token_usage(),
-            'deepseek': deepseek_scraper.get_token_usage()
-        }
-
-        success_count = sum(1 for r in results.values() if r['success'])
-        total_count = len(results)
-
-        return jsonify({
-            'success': True,
-            'error': None,
-            'data': {
-                'results': results,
-                'summary': {
-                    'success_count': success_count,
-                    'total_count': total_count,
-                    'all_success': success_count == total_count
-                }
-            }
+            'platform': 'deepseek',
+            'is_available': data.get('is_available', False),
+            'currency': bi.get('currency', 'CNY'),
+            'total_balance': float(bi.get('total_balance', 0)),
+            'granted_balance': float(bi.get('granted_balance', 0)),
+            'topped_up_balance': float(bi.get('topped_up_balance', 0)),
+            'last_updated': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
         })
+    except requests.exceptions.ConnectionError:
+        return jsonify({'error': '网络连接失败，请检查网络'}), 502
+    except requests.exceptions.Timeout:
+        return jsonify({'error': '请求超时'}), 504
     except Exception as e:
-        logger.error(f"刷新数据异常: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': f'服务器错误: {str(e)}',
-            'data': None
-        }), 500
+        return jsonify({'error': str(e)}), 500
 
-@app.route('/api/mimo/cookie', methods=['POST'])
-def set_mimo_cookie():
-    """设置mimo API Key"""
+
+@app.route('/api/mimo/balance')
+def mimo_balance():
+    cfg = load_config()
+    key = cfg.get('mimo_key', '')
+    if not key:
+        return jsonify({'error': '未配置 MiMo API Key'}), 400
+
+    is_token_plan = key.startswith('tp-')
+
     try:
-        data = request.get_json()
-        api_key = data.get('api_key', '') or data.get('cookie', '')
-        if not api_key:
-            return jsonify({'success': False, 'error': 'API Key不能为空'}), 400
-
-        mimo_scraper.set_api_key(api_key)
-        return jsonify({'success': True, 'message': 'API Key设置成功'})
-    except Exception as e:
-        logger.error(f"设置mimo API Key异常: {str(e)}")
-        return jsonify({'success': False, 'error': str(e)}), 500
-
-@app.route('/api/mimo/browser-cookie', methods=['POST'])
-def set_mimo_browser_cookie():
-    """设置mimo浏览器Cookie（用于爬取用量数据）"""
-    try:
-        data = request.get_json()
-        cookie_string = data.get('cookie', '')
-        if not cookie_string:
-            return jsonify({'success': False, 'error': 'Cookie不能为空'}), 400
-
-        mimo_scraper.set_cookies(cookie_string)
-        return jsonify({'success': True, 'message': 'Cookie设置成功'})
-    except Exception as e:
-        logger.error(f"设置mimo Cookie异常: {str(e)}")
-        return jsonify({'success': False, 'error': str(e)}), 500
-
-@app.route('/api/deepseek/cookie', methods=['POST'])
-def set_deepseek_cookie():
-    """设置deepseek API Key"""
-    try:
-        data = request.get_json()
-        api_key = data.get('cookie', '') or data.get('api_key', '')
-        if not api_key:
-            return jsonify({'success': False, 'error': 'API Key不能为空'}), 400
-
-        deepseek_scraper.set_api_key(api_key)
-        return jsonify({'success': True, 'message': 'API Key设置成功'})
-    except Exception as e:
-        logger.error(f"设置deepseek API Key异常: {str(e)}")
-        return jsonify({'success': False, 'error': str(e)}), 500
-
-@app.route('/api/mimo/login-status')
-def check_mimo_login():
-    """检查mimo登录状态"""
-    try:
-        result = mimo_scraper.check_login_status()
-        return jsonify({'success': True, 'data': result})
-    except Exception as e:
-        logger.error(f"检查mimo登录状态异常: {str(e)}")
-        return jsonify({'success': False, 'error': str(e)}), 500
-
-@app.route('/api/deepseek/login-status')
-def check_deepseek_login():
-    """检查deepseek登录状态"""
-    try:
-        result = deepseek_scraper.check_login_status()
-        return jsonify({'success': True, 'data': result})
-    except Exception as e:
-        logger.error(f"检查deepseek登录状态异常: {str(e)}")
-        return jsonify({'success': False, 'error': str(e)}), 500
-
-@app.route('/api/cookie/status')
-def get_cookie_status():
-    """获取所有平台的Cookie状态"""
-    try:
-        mimo_status = mimo_scraper.check_cookie_valid()
-        deepseek_status = deepseek_scraper.check_cookie_valid()
-
-        return jsonify({
-            'success': True,
-            'data': {
-                'mimo': mimo_status,
-                'deepseek': deepseek_status
-            }
-        })
-    except Exception as e:
-        logger.error(f"获取Cookie状态异常: {str(e)}")
-        return jsonify({'success': False, 'error': str(e)}), 500
-
-@app.route('/api/cookie/auto-update', methods=['POST'])
-def auto_update_cookie():
-    """接收自动更新的Cookie（来自用户脚本）"""
-    try:
-        data = request.get_json()
-        platform = data.get('platform', '')
-        cookie = data.get('cookie', '')
-
-        if not platform or not cookie:
-            return jsonify({'success': False, 'error': '缺少platform或cookie参数'}), 400
-
-        if platform == 'mimo':
-            success = mimo_scraper.set_cookies(cookie)
-            if success:
-                logger.info("自动更新mimo Cookie成功")
-                return jsonify({'success': True, 'message': 'Cookie更新成功'})
-            else:
-                return jsonify({'success': False, 'error': 'Cookie更新失败'}), 400
-        elif platform == 'deepseek':
-            deepseek_scraper.set_api_key(cookie)
-            logger.info("自动更新deepseek API Key成功")
-            return jsonify({'success': True, 'message': 'API Key更新成功'})
+        if is_token_plan:
+            # Token Plan Key: 走 token-plan-cn 或 token-plan-ams 端点
+            # 官方未提供余额查询 API，用 /v1/models 验证 Key 有效性
+            base = 'https://token-plan-cn.xiaomimimo.com/v1'
+            resp = requests.get(
+                f'{base}/models',
+                headers={'Authorization': f'Bearer {key}', 'Accept': 'application/json'},
+                timeout=15
+            )
+            if resp.status_code == 401:
+                return jsonify({'error': 'Token Plan Key 无效或已过期，请在控制台重新生成'}), 401
+            if resp.status_code == 200:
+                # Key 有效，但无余额 API，返回 token_plan 标记让前端展示跳转卡片
+                return jsonify({
+                    'platform': 'mimo',
+                    'key_type': 'token_plan',
+                    'key_valid': True,
+                    'console_url': 'https://platform.xiaomimimo.com/console/plan-manage',
+                    'last_updated': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                })
+            # 其他状态码也尝试 ams 节点
+            resp2 = requests.get(
+                'https://token-plan-ams.xiaomimimo.com/v1/models',
+                headers={'Authorization': f'Bearer {key}', 'Accept': 'application/json'},
+                timeout=15
+            )
+            if resp2.status_code == 200:
+                return jsonify({
+                    'platform': 'mimo',
+                    'key_type': 'token_plan',
+                    'key_valid': True,
+                    'console_url': 'https://platform.xiaomimimo.com/console/plan-manage',
+                    'last_updated': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                })
+            return jsonify({'error': f'Key 验证失败 (cn:{resp.status_code} ams:{resp2.status_code})'}), 502
         else:
-            return jsonify({'success': False, 'error': '不支持的平台'}), 400
+            # 普通 sk- Key: 走 platform 账户接口
+            resp = requests.get(
+                'https://platform.xiaomimimo.com/api/v1/user/balance',
+                headers={'Authorization': f'Bearer {key}', 'Accept': 'application/json'},
+                timeout=15
+            )
+            if resp.status_code == 401:
+                return jsonify({'error': 'API Key 无效或已过期'}), 401
+            resp.raise_for_status()
+            return _parse_mimo_response(resp.json())
+
+    except requests.exceptions.ConnectionError:
+        return jsonify({'error': '网络连接失败'}), 502
+    except requests.exceptions.Timeout:
+        return jsonify({'error': '请求超时'}), 504
     except Exception as e:
-        logger.error(f"自动更新Cookie异常: {str(e)}")
-        return jsonify({'success': False, 'error': str(e)}), 500
+        return jsonify({'error': str(e)}), 500
 
-@app.route('/api/deepseek/usage')
-def get_deepseek_usage():
-    """获取deepseek token使用情况"""
-    try:
-        start_time = request.args.get('start_time')
-        end_time = request.args.get('end_time')
 
-        logger.info(f"获取deepseek token使用情况: start={start_time}, end={end_time}")
-        result = deepseek_scraper.get_token_usage_history(start_time, end_time)
+def _parse_mimo_response(data):
+    if 'data' in data:
+        info = data['data'] if isinstance(data['data'], dict) else (data['data'][0] if data['data'] else {})
+    else:
+        info = data
+    return jsonify({
+        'platform': 'mimo',
+        'key_type': 'account',
+        'total_balance': float(info.get('total_balance', info.get('balance', 0))),
+        'used_tokens': info.get('used_tokens', info.get('usage', None)),
+        'remaining_tokens': info.get('remaining_tokens', None),
+        'plan': info.get('plan', info.get('package', '')),
+        'expire_at': info.get('expire_at', info.get('expired_at', '')),
+        'last_updated': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+    })
 
-        if result['success']:
-            return jsonify(result)
-        else:
-            logger.error(f"获取deepseek token使用情况失败: {result['error']}")
-            return jsonify(result), 400
-    except Exception as e:
-        logger.error(f"获取deepseek token使用情况异常: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': f'服务器错误: {str(e)}',
-            'data': None
-        }), 500
 
 if __name__ == '__main__':
-    port = int(os.environ.get('PORT', 5002))
-    logger.info(f"启动Token Monitor服务，端口: {port}")
-    app.run(host='0.0.0.0', port=port, debug=True)
+    print("=" * 50)
+    print("  AI Token Dashboard 启动中...")
+    print("  访问: http://localhost:5678")
+    print("=" * 50)
+    app.run(host='0.0.0.0', port=5678, debug=False)
