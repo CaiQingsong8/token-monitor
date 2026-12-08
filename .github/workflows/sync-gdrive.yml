@@ -1,0 +1,83 @@
+name: Sync to Google Drive
+
+on:
+  schedule:
+    - cron: "0 21 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Preview the copy without updating Google Drive
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-gdrive
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: vars.GDRIVE_SYNC_ENABLED == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install rclone
+        run: sudo apt-get update && sudo apt-get install -y rclone
+      - name: Preview or copy reviewed handoff files
+        env:
+          RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
+          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$RCLONE_CONF" || -z "$GDRIVE_FOLDER_ID" ]]; then
+            echo "::error::Configure RCLONE_CONF and this repository's dedicated GDRIVE_FOLDER_ID first."
+            exit 1
+          fi
+          tmp_dir=$(mktemp -d)
+          trap 'rm -rf "$tmp_dir"' EXIT
+          umask 077
+          printf '%s\n' "$RCLONE_CONF" > "$tmp_dir/rclone.conf"
+          unset RCLONE_CONF
+          snapshot="$tmp_dir/files"
+          mkdir -p "$snapshot"
+          while IFS= read -r path || [[ -n "$path" ]]; do
+            [[ -z "$path" || "$path" == \#* ]] && continue
+            case "$path" in /*|../*|*/../*|*/..|.*) exit 1 ;; esac
+            [[ -f "$path" && ! -L "$path" ]]
+            git ls-files --error-unmatch -- "$path" >/dev/null
+            mkdir -p "$(dirname "$snapshot/$path")"
+            install -m 600 -- "$path" "$snapshot/$path"
+          done < .github/gdrive-files.txt
+          test -f "$snapshot/HANDOFF.md"
+
+          opts=(--config "$tmp_dir/rclone.conf" --drive-root-folder-id "$GDRIVE_FOLDER_ID")
+          target=gdrive:
+          existing=$(rclone lsf "$target" --max-depth 1 "${opts[@]}")
+          if [[ -n "$existing" ]]; then
+            owner=$(rclone cat "${target}source-repository.txt" "${opts[@]}")
+            if [[ "$owner" != "$GITHUB_REPOSITORY" ]]; then
+              echo "::error::Google Drive folder belongs to another source repository."
+              exit 1
+            fi
+          fi
+
+          printf '%s\n' "$GITHUB_REPOSITORY" > "$tmp_dir/source-repository.txt"
+          printf '%s\n' "$GITHUB_SHA" > "$tmp_dir/source-commit.txt"
+          if [[ "$DRY_RUN" == true ]]; then
+            rclone copy "$snapshot" "$target" --dry-run "${opts[@]}"
+            exit 0
+          fi
+
+          # Reserve the folder before writing files so an interrupted copy can be retried.
+          rclone copyto "$tmp_dir/source-repository.txt" "${target}source-repository.txt" "${opts[@]}"
+          rclone copy "$snapshot" "$target" "${opts[@]}"
+          rclone check "$snapshot" "$target" --one-way --download "${opts[@]}"
+          rclone copyto "$tmp_dir/source-commit.txt" "${target}source-commit.txt" "${opts[@]}"
+          [[ "$(rclone cat "${target}source-commit.txt" "${opts[@]}")" == "$GITHUB_SHA" ]]
